@@ -152,6 +152,15 @@ All three are idempotent. Only the first call counts.
 
 Does acquire → `fn()` → settle in one call. `usage` may return a number or a `{ input, output, total }` split; pass `readUsage` for the common SDKs. If `fn` throws a rate limit or overload error, the budget pauses for the provider's `retry-after` and the call retries up to `retries` times. Other errors, including an exhausted quota, are rethrown.
 
+### `paceFetch<T>(pacer, urlOrRequest, options) → Promise<{ body: T; headers: Headers }>`
+
+Use `paceFetch` to make a JSON request through `pacer.run` without a provider SDK.
+Pass `init` for fetch options, plus the usual pacing options such as `tokens` and `retries`.
+The helper reads token counts with `readUsage`, recognizes a standalone `usage.total_tokens`,
+and observes the response headers. Supply `usage` or `headers` readers for a different JSON shape,
+or provide a custom `fetch` for tests. It clones the request for each allowed retry.
+See the [fetch example](examples/openai-fetch.ts).
+
 ### `pacer.observe(headers)`, `pacer.pause(ms)`, `pacer.status()`, `pacer.reset()`
 
 Sync with provider headers, pause the budget for every caller, read `{ requestsLeft, tokensLeft, inputTokensLeft, outputTokensLeft, dailyLeft, inflight, pausedForMs }`, or clear the state.

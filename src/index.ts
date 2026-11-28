@@ -11,6 +11,8 @@ export type { LlmErrorInfo, LlmErrorKind } from './classify.js';
 export { estimateTokens } from './estimate.js';
 export { readUsage } from './usage.js';
 export type { TokenUsage } from './usage.js';
+export { paceFetch } from './fetch.js';
+export type { PaceFetchOptions, PaceFetchResult } from './fetch.js';
 export type { EstimateOptions } from './estimate.js';
 export { paceJob } from './bullmq.js';
 export type { RateLimitableWorker } from './bullmq.js';
