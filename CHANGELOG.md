@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- New `paceFetch(pacer, input, options)` helper to pace JSON `fetch` requests through a shared budget, replay request bodies across retries, settle real token usage, and sync provider rate-limit headers.
+- `paceFetch()` now throws a clearer error including the request URL, HTTP status, `content-type` header, and original `cause` when a 2xx response cannot be parsed as JSON.
+
 ## 0.2.0
 
 - New limits `itpm` and `otpm`: input and output tokens per window, checked in the same atomic step as the others. Reserve with `inputTokens` and `outputTokens`. This matches Anthropic's ITPM and OTPM and Gemini's input TPM.
