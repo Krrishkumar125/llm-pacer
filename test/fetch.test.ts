@@ -74,3 +74,27 @@ it('accepts usage and header readers for other provider response shapes', async 
 
   expect(await pacer.status()).toMatchObject({ tokensLeft: 91, requestsLeft: 4 });
 });
+
+it('throws a descriptive error when a 2xx response is not valid JSON', async () => {
+  const pacer = createTestPacer();
+  const mock = vi.fn<typeof fetch>().mockResolvedValue(
+    new Response('<html>gateway page</html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    }),
+  );
+
+  let caught: unknown;
+  try {
+    await paceFetch(pacer, url, { fetch: mock, retries: 0 });
+  } catch (err) {
+    caught = err;
+  }
+
+  expect(caught).toBeInstanceOf(Error);
+  const error = caught as Error & { status?: number; headers?: Headers; cause?: unknown };
+  expect(error.message).toContain(url);
+  expect(error.message).toContain('text/html; charset=utf-8');
+  expect(error.status).toBe(200);
+  expect(error.cause).toBeInstanceOf(Error);
+});

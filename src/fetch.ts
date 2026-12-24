@@ -33,7 +33,24 @@ export function paceFetch<T = unknown>(
         error: payload?.error,
       });
     }
-    return { body: await response.json() as T, headers: response.headers };
+    let body: T;
+    try {
+      body = await response.json() as T;
+    } catch (cause) {
+      const contentType = response.headers.get('content-type') || 'unknown';
+      const targetUrl = response.url || request.url;
+      throw Object.assign(
+        new Error(
+          `Expected JSON response from ${targetUrl} (HTTP ${response.status}, content-type: ${contentType})`,
+          { cause },
+        ),
+        {
+          status: response.status,
+          headers: response.headers,
+        },
+      );
+    }
+    return { body, headers: response.headers };
   }, {
     ...run,
     signal: request.signal,
