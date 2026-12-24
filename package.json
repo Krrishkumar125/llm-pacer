@@ -1,6 +1,6 @@
 {
   "name": "llm-pacer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "One shared RPM, TPM, input/output TPM and concurrency budget for LLM API calls across every worker, backed by Redis. OpenAI, Anthropic and Gemini. Token refunds, header sync, BullMQ helper.",
   "keywords": [
     "llm",
