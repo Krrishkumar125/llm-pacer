@@ -18,6 +18,19 @@ export function paceFetch<T = unknown>(
   options: PaceFetchOptions<T> = {},
 ): Promise<PaceFetchResult<T>> {
   const { init, fetch: send = fetch, usage, headers, signal, ...run } = options;
+  // Node's own TypeError for these inputs quotes the full URL, credentials and query included.
+  const href = typeof input === 'string' ? input : input instanceof URL ? input.href : undefined;
+  if (href !== undefined) {
+    let parsed: URL;
+    try {
+      parsed = new URL(href);
+    } catch {
+      throw new TypeError('Failed to parse URL from the request input');
+    }
+    if (parsed.username || parsed.password) {
+      throw new TypeError('Request cannot be constructed from a URL that includes credentials');
+    }
+  }
   const request = new Request(input, signal ? { ...init, signal } : init);
 
   return pacer.run(async () => {
@@ -38,10 +51,11 @@ export function paceFetch<T = unknown>(
       body = await response.json() as T;
     } catch (cause) {
       const contentType = response.headers.get('content-type') || 'unknown';
-      const targetUrl = response.url || request.url;
+      // Only the origin: the path, query, credentials and fragment can carry secrets.
+      const target = describeOrigin(response.url || request.url);
       throw Object.assign(
         new Error(
-          `Expected JSON response from ${targetUrl} (HTTP ${response.status}, content-type: ${contentType})`,
+          `Expected JSON response from ${target} (HTTP ${response.status}, content-type: ${contentType})`,
           { cause },
         ),
         {
@@ -60,4 +74,13 @@ export function paceFetch<T = unknown>(
     }),
     headers: headers ?? ((result) => result.headers),
   });
+}
+
+function describeOrigin(url: string): string {
+  try {
+    const { origin } = new URL(url);
+    return origin === 'null' ? 'the provider' : origin;
+  } catch {
+    return 'the provider';
+  }
 }
