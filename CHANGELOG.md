@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `paceFetch()` no longer puts the request path, query, credentials or fragment in the error thrown when a 2xx response is not valid JSON. The message names the origin instead, and still includes the HTTP status, `content-type` and original `cause`.
+- `paceFetch()` rejects a URL with credentials, or an input that is not a valid URL, with a `TypeError` that does not repeat the input. Node's own error for these cases quoted the full URL.
+
 ## 0.3.0
 
 - New `paceFetch(pacer, input, options)` helper to pace JSON `fetch` requests through a shared budget, replay request bodies across retries, settle real token usage, and sync provider rate-limit headers.

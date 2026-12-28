@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, it, vi } from 'vitest';
 import { createPacer, MemoryStore, paceFetch } from '../src/index.js';
 
@@ -93,8 +95,113 @@ it('throws a descriptive error when a 2xx response is not valid JSON', async () 
 
   expect(caught).toBeInstanceOf(Error);
   const error = caught as Error & { status?: number; headers?: Headers; cause?: unknown };
-  expect(error.message).toContain(url);
+  expect(error.message).toBe(
+    'Expected JSON response from https://provider.example (HTTP 200, content-type: text/html; charset=utf-8)',
+  );
   expect(error.message).toContain('text/html; charset=utf-8');
   expect(error.status).toBe(200);
   expect(error.cause).toBeInstanceOf(Error);
+});
+
+const htmlResponse = () =>
+  new Response('<html>gateway page</html>', {
+    status: 200,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  });
+
+async function rejection(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error('expected the call to reject');
+}
+
+function errorText(error: Error): string {
+  return `${error.stack ?? error.message} ${String(error.cause ?? '')}`;
+}
+
+it('leaves the query and fragment out of the JSON parse error for a mock response', async () => {
+  const pacer = createTestPacer();
+  const mock = vi.fn<typeof fetch>().mockImplementation(async () => htmlResponse());
+
+  const error = await rejection(paceFetch(
+    pacer,
+    `${url}?key=QUERYMARK&api_key=SECOND#FRAGMENTMARK`,
+    { fetch: mock, retries: 0 },
+  ));
+
+  expect(error.message).toBe(
+    'Expected JSON response from https://provider.example (HTTP 200, content-type: text/html; charset=utf-8)',
+  );
+  expect(errorText(error)).not.toMatch(/QUERYMARK|SECOND|FRAGMENTMARK/);
+  expect((error as Error & { status?: number }).status).toBe(200);
+});
+
+it('leaves query values out of the JSON parse error after a redirect', async () => {
+  const server = createServer((req, res) => {
+    if (req.url?.startsWith('/start')) {
+      res.writeHead(302, { location: '/final?key=REDIRECTMARK' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<html>gateway page</html>');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const error = await rejection(paceFetch(
+      createTestPacer(),
+      `http://127.0.0.1:${port}/start?key=QUERYMARK#FRAGMENTMARK`,
+      { retries: 0 },
+    ));
+
+    expect(error.message).toBe(
+      `Expected JSON response from http://127.0.0.1:${port} (HTTP 200, content-type: text/html)`,
+    );
+    expect(errorText(error)).not.toMatch(/QUERYMARK|REDIRECTMARK|FRAGMENTMARK/);
+  } finally {
+    server.close();
+  }
+});
+
+it('rejects a URL with credentials without repeating the URL', async () => {
+  const pacer = createTestPacer();
+  const mock = vi.fn<typeof fetch>().mockImplementation(async () => htmlResponse());
+
+  for (const input of [
+    'https://user:PASSWORDMARK@provider.example/v1/generate?key=QUERYMARK#FRAGMENTMARK',
+    new URL('https://user:PASSWORDMARK@provider.example/v1/generate?key=QUERYMARK'),
+  ]) {
+    let caught: unknown;
+    try {
+      await paceFetch(pacer, input, { fetch: mock, retries: 0 });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(TypeError);
+    expect((caught as Error).message).toBe('Request cannot be constructed from a URL that includes credentials');
+    expect(errorText(caught as Error)).not.toMatch(/PASSWORDMARK|QUERYMARK|FRAGMENTMARK/);
+  }
+  expect(mock).not.toHaveBeenCalled();
+});
+
+it('rejects an unparsable URL without repeating the input', async () => {
+  const pacer = createTestPacer();
+  const mock = vi.fn<typeof fetch>().mockImplementation(async () => htmlResponse());
+
+  let caught: unknown;
+  try {
+    await paceFetch(pacer, 'http://[bad?key=QUERYMARK', { fetch: mock, retries: 0 });
+  } catch (err) {
+    caught = err;
+  }
+
+  expect(caught).toBeInstanceOf(TypeError);
+  expect((caught as Error).message).toBe('Failed to parse URL from the request input');
+  expect(errorText(caught as Error)).not.toContain('QUERYMARK');
+  expect(mock).not.toHaveBeenCalled();
 });
